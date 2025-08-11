@@ -1,0 +1,29 @@
+FROM almalinux:9 AS build-system-base
+
+# Enable EPEL to install DKMS
+RUN dnf install -y epel-release && dnf clean all
+
+# Install required packages
+RUN dnf install -y gcc make bc elfutils-libelf-devel git yum-utils rpm-build python3-devel dkms && dnf clean all
+
+FROM build-system-base AS build-system
+ARG KERNELRELEASE=5.14.0-570.32.1.el9_6.x86_64
+
+# Install Kernel headers
+RUN dnf install -y kernel-devel-$KERNELRELEASE && dnf clean all
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Download and unpack Kernel
+RUN : &&\
+	dnf download --source kernel-$KERNELRELEASE &&\
+	dnf clean all &&\
+	rpm2cpio kernel-*.src.rpm | cpio -idmv &&\
+	rpm -ivh kernel-*.src.rpm &&\
+	rpmbuild -bp ~/rpmbuild/SPECS/kernel.spec &&\
+	:
+
+WORKDIR /opt/amneziawg-linux-kernel-module/src
+COPY --chmod=755 build.sh /bin/build-amnezia
+ENV KERNELRELEASE=${KERNELRELEASE}
+CMD ["/bin/build-amnezia"]
